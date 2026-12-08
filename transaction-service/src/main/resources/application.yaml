@@ -1,6 +1,17 @@
 spring:
   application:
     name: transaction-service
+  datasource:
+    url: ${TRANSACTION_DB_URL:jdbc:postgresql://localhost:5432/transaction_db}
+    username: ${DB_USERNAME:banking-system}
+    password: ${DB_PASSWORD:secret}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
 
 server:
   port: 8082
+
+account-service:
+  base-url: ${ACCOUNT_SERVICE_URL:http://localhost:8081}

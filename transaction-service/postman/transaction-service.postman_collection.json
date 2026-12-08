@@ -1,0 +1,695 @@
+{
+  "info": {
+    "_postman_id": "6f2e1d4a-8c31-4b6e-9b7a-2f4c5d6e7a81",
+    "name": "AI Banking - Transaction Service",
+    "description": "Transfer saga orchestration. Runs against transaction-service on 8082 and account-service on 8081. Each run creates fresh accounts, so assertions on balances are deterministic.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Transfers",
+      "item": [
+        {
+          "name": "Create Source Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Source account starts with 500', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.balance).to.eql(500);",
+                  "    pm.expect(body.currency).to.eql('INR');",
+                  "    pm.collectionVariables.set('fromAccountId', body.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Saga Source\",\n  \"email\": \"source-{{$guid}}@example.com\",\n  \"accountType\": \"SAVINGS\",\n  \"currency\": \"INR\",\n  \"initialBalance\": 500.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{accountBaseUrl}}/api/accounts",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts"
+              ]
+            },
+            "description": "Creates the account the transfer will debit."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Target Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Target account starts empty', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.balance).to.eql(0);",
+                  "    pm.collectionVariables.set('toAccountId', body.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Saga Target\",\n  \"email\": \"target-{{$guid}}@example.com\",\n  \"accountType\": \"SAVINGS\",\n  \"currency\": \"INR\",\n  \"initialBalance\": 0.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{accountBaseUrl}}/api/accounts",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts"
+              ]
+            },
+            "description": "Creates the account the transfer will credit."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Transfer",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', 'transfer-' + pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Saga completed and moved 150', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('COMPLETED');",
+                  "    pm.expect(body.amount).to.eql(150);",
+                  "    pm.expect(body.currency).to.eql('INR');",
+                  "    pm.expect(body.failureReason).to.be.null;",
+                  "    pm.expect(String(body.fromAccountId)).to.eql(String(pm.collectionVariables.get('fromAccountId')));",
+                  "    pm.expect(String(body.toAccountId)).to.eql(String(pm.collectionVariables.get('toAccountId')));",
+                  "    pm.expect(body.completedAt).to.be.a('string');",
+                  "    pm.collectionVariables.set('transferId', body.id);",
+                  "    pm.collectionVariables.set('sagaId', body.sagaId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccountId\": {{fromAccountId}},\n  \"toAccountId\": {{toAccountId}},\n  \"amount\": 150.00,\n  \"currency\": \"INR\",\n  \"description\": \"Postman transfer demo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{transactionBaseUrl}}/api/transfers",
+              "host": [
+                "{{transactionBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transfers"
+              ]
+            },
+            "description": "Reserves funds, captures the hold, and credits the destination. Requires a fresh Idempotency-Key for each distinct transfer."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Transfer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Returns the completed saga', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(String(body.id)).to.eql(String(pm.collectionVariables.get('transferId')));",
+                  "    pm.expect(body.status).to.eql('COMPLETED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transactionBaseUrl}}/api/transfers/{{transferId}}",
+              "host": [
+                "{{transactionBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transfers",
+                "{{transferId}}"
+              ]
+            },
+            "description": "Reads the persisted saga state."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Transfer By Saga",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Saga lookup matches the transfer', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.sagaId).to.eql(pm.collectionVariables.get('sagaId'));",
+                  "    pm.expect(String(body.id)).to.eql(String(pm.collectionVariables.get('transferId')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transactionBaseUrl}}/api/transfers/saga/{{sagaId}}",
+              "host": [
+                "{{transactionBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transfers",
+                "saga",
+                "{{sagaId}}"
+              ]
+            },
+            "description": "Correlates the transfer with the saga id used in account-service operation ids."
+          },
+          "response": []
+        },
+        {
+          "name": "Check Source Balance",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Source was debited exactly once', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.balance).to.eql(350);",
+                  "    pm.expect(body.heldAmount).to.eql(0);",
+                  "    pm.expect(body.availableBalance).to.eql(350);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{accountBaseUrl}}/api/accounts/{{fromAccountId}}/balance",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{fromAccountId}}",
+                "balance"
+              ]
+            },
+            "description": "500 - 150 captured = 350. No hold remains active."
+          },
+          "response": []
+        },
+        {
+          "name": "Check Target Balance",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Target was credited', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.balance).to.eql(150);",
+                  "    pm.expect(body.availableBalance).to.eql(150);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{accountBaseUrl}}/api/accounts/{{toAccountId}}/balance",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{toAccountId}}",
+                "balance"
+              ]
+            },
+            "description": "Destination received the transferred amount."
+          },
+          "response": []
+        },
+        {
+          "name": "Replay Transfer (Idempotent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Replay returns the same saga', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.sagaId).to.eql(pm.collectionVariables.get('sagaId'));",
+                  "    pm.expect(String(body.id)).to.eql(String(pm.collectionVariables.get('transferId')));",
+                  "    pm.expect(body.status).to.eql('COMPLETED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccountId\": {{fromAccountId}},\n  \"toAccountId\": {{toAccountId}},\n  \"amount\": 150.00,\n  \"currency\": \"INR\",\n  \"description\": \"Postman transfer demo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{transactionBaseUrl}}/api/transfers",
+              "host": [
+                "{{transactionBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transfers"
+              ]
+            },
+            "description": "Reuses the same Idempotency-Key and body. No money should move again."
+          },
+          "response": []
+        },
+        {
+          "name": "Check Source Balance After Replay",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Replay did not debit the source again', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.balance).to.eql(350);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{accountBaseUrl}}/api/accounts/{{fromAccountId}}/balance",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{fromAccountId}}",
+                "balance"
+              ]
+            },
+            "description": "Balance must stay at 350 after the idempotent replay."
+          },
+          "response": []
+        },
+        {
+          "name": "Reuse Key With Different Amount",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409 Conflict', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "",
+                  "pm.test('Conflict explains the reused key', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.message).to.include('already used for a different transfer');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccountId\": {{fromAccountId}},\n  \"toAccountId\": {{toAccountId}},\n  \"amount\": 25.00,\n  \"currency\": \"INR\",\n  \"description\": \"Conflicting request\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{transactionBaseUrl}}/api/transfers",
+              "host": [
+                "{{transactionBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transfers"
+              ]
+            },
+            "description": "An idempotency key can only represent one immutable request."
+          },
+          "response": []
+        },
+        {
+          "name": "Transfer With Insufficient Funds",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Saga failed at the hold step', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('FAILED');",
+                  "    pm.expect(body.failureReason).to.be.a('string');",
+                  "    pm.expect(body.failureReason).to.include('Could not reserve funds');",
+                  "    pm.collectionVariables.set('failedSagaId', body.sagaId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "fail-{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccountId\": {{toAccountId}},\n  \"toAccountId\": {{fromAccountId}},\n  \"amount\": 100000.00,\n  \"currency\": \"INR\",\n  \"description\": \"More than the balance\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{transactionBaseUrl}}/api/transfers",
+              "host": [
+                "{{transactionBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transfers"
+              ]
+            },
+            "description": "The destination account only holds 150, so the hold step is rejected and the saga ends FAILED without moving money."
+          },
+          "response": []
+        },
+        {
+          "name": "List Failed Transfers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Failed saga is listed', function () {",
+                  "    const body = pm.response.json();",
+                  "    const sagaId = pm.collectionVariables.get('failedSagaId');",
+                  "    const found = body.filter((item) => item.sagaId === sagaId);",
+                  "    pm.expect(found.length).to.eql(1);",
+                  "    pm.expect(found[0].status).to.eql('FAILED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transactionBaseUrl}}/api/transfers?status=FAILED",
+              "host": [
+                "{{transactionBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transfers"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "FAILED"
+                }
+              ]
+            },
+            "description": "Sagas that need attention can be listed by status."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "accountBaseUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "transactionBaseUrl",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "fromAccountId",
+      "value": ""
+    },
+    {
+      "key": "toAccountId",
+      "value": ""
+    },
+    {
+      "key": "transferId",
+      "value": ""
+    },
+    {
+      "key": "sagaId",
+      "value": ""
+    },
+    {
+      "key": "failedSagaId",
+      "value": ""
+    },
+    {
+      "key": "idempotencyKey",
+      "value": ""
+    }
+  ]
+}
