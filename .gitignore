@@ -1,0 +1,33 @@
+# Maven
+target/
+**/target/
+pom.xml.versionsBackup
+
+# IDEs
+.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs and local environment
+*.log
+logs/
+.env
+.env.*
+!.env.example
+
+# Build and runtime output
+out/
+bin/
+*.class
+*.jar
+*.war

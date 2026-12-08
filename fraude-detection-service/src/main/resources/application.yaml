@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: fraude-detection-service
+
+server:
+  port: 8084

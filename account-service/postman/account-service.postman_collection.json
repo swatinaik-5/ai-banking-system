@@ -1,0 +1,995 @@
+{
+  "info": {
+    "_postman_id": "7f3d2c1a-8b4e-4f6a-9c0d-2e5b7a1f3d9c",
+    "name": "AI Banking - Account Service",
+    "description": "Requests for the account-service API.\n\nBase URL: http://localhost:8081\n\nBefore running:\n1. Start PostgreSQL from the repo root: `docker compose up -d postgres`\n2. Start the service: `cd account-service` then `mvn spring-boot:run`\n3. Run the requests in order, or run the whole collection. `Create Account` stores `accountId` and `accountNumber` for the later requests. `Create Zero-Balance Account` stores `closableAccountId` so the close-account flow can succeed.\n\nSaga support:\nThe `Saga Fund Operations` folder demonstrates idempotent hold -> capture/release money movement. `Create Hold` stores `holdId`; `Create Hold For Release` stores `releaseHoldId`. Every command carries a unique `operationId` plus a `sagaId` so retries are safe.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "accountId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "accountNumber",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "closableAccountId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "holdId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "releaseHoldId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Accounts",
+      "item": [
+        {
+          "name": "Create Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Response contains the created account', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.id).to.be.a('number');",
+                  "    pm.expect(body.accountNumber).to.match(/^ACC[A-Z0-9]{12}$/);",
+                  "    pm.expect(body.accountType).to.eql('SAVINGS');",
+                  "    pm.expect(body.status).to.eql('ACTIVE');",
+                  "    pm.expect(body.currency).to.eql('INR');",
+                  "    pm.expect(body.balance).to.eql(500);",
+                  "    pm.expect(body.dailyTransactionLimit).to.eql(100000);",
+                  "    pm.expect(body.customer.fullName).to.eql('Jane Doe');",
+                  "    pm.expect(body.customer.email).to.include('@example.com');",
+                  "    pm.expect(body.customer.phone).to.eql('9876543210');",
+                  "});",
+                  "",
+                  "pm.test('Timestamps are returned', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.createdAt).to.be.a('string');",
+                  "    pm.expect(body.updatedAt).to.be.a('string');",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('accountId', body.id);",
+                  "pm.collectionVariables.set('accountNumber', body.accountNumber);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Jane Doe\",\n  \"email\": \"jane.{{$guid}}@example.com\",\n  \"phone\": \"9876543210\",\n  \"accountType\": \"SAVINGS\",\n  \"currency\": \"INR\",\n  \"initialBalance\": 500.00,\n  \"dailyTransactionLimit\": 100000.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts"
+              ]
+            },
+            "description": "Creates a customer and a bank account, then stores the returned id and account number in collection variables."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Account By ID",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('accountId')) {",
+                  "    throw new Error(\"Run 'Create Account' first so accountId is set.\");",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Returns the requested account', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(String(body.id)).to.eql(pm.collectionVariables.get('accountId'));",
+                  "    pm.expect(body.accountNumber).to.eql(pm.collectionVariables.get('accountNumber'));",
+                  "    pm.expect(body.customer).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}"
+              ]
+            },
+            "description": "Fetches the account created by the Create Account request."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Account By Account Number",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Returns the matching account', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.accountNumber).to.eql(pm.collectionVariables.get('accountNumber'));",
+                  "    pm.expect(String(body.id)).to.eql(pm.collectionVariables.get('accountId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/number/{{accountNumber}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "number",
+                "{{accountNumber}}"
+              ]
+            },
+            "description": "Looks up an account by its account number instead of its database id."
+          },
+          "response": []
+        },
+        {
+          "name": "Check Balance",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Returns the current balance', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.accountId).to.eql(Number(pm.collectionVariables.get('accountId')));",
+                  "    pm.expect(body.accountNumber).to.eql(pm.collectionVariables.get('accountNumber'));",
+                  "    pm.expect(body.currency).to.eql('INR');",
+                  "    pm.expect(body.balance).to.eql(500);",
+                  "    pm.expect(body.heldAmount).to.eql(0);",
+                  "    pm.expect(body.availableBalance).to.eql(500);",
+                  "    pm.expect(body.status).to.eql('ACTIVE');",
+                  "    pm.expect(body.asOf).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "balance"
+              ]
+            },
+            "description": "Returns the account balance, currency, and current status."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Daily Transaction Limit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Daily limit is updated', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.dailyTransactionLimit).to.eql(25000);",
+                  "    pm.expect(body.status).to.eql('ACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dailyTransactionLimit\": 25000.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/limit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "limit"
+              ]
+            },
+            "description": "Updates the daily transaction limit for an active account."
+          },
+          "response": []
+        },
+        {
+          "name": "Block Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Account is blocked with a fraud reason', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('BLOCKED');",
+                  "    pm.expect(body.blockReason).to.eql('Suspicious transaction activity');",
+                  "    pm.expect(body.blockedAt).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Suspicious transaction activity\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/block",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "block"
+              ]
+            },
+            "description": "Blocks an account because of suspected fraud and records the reason."
+          },
+          "response": []
+        },
+        {
+          "name": "Unblock Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Account is active again', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('ACTIVE');",
+                  "    pm.expect(body.blockReason).to.be.oneOf([null, undefined]);",
+                  "    pm.expect(body.blockedAt).to.be.oneOf([null, undefined]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/unblock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "unblock"
+              ]
+            },
+            "description": "Reactivates a blocked account and clears the fraud metadata."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Zero-Balance Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Account is created with a zero balance', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.balance).to.eql(0);",
+                  "    pm.expect(body.status).to.eql('ACTIVE');",
+                  "});",
+                  "",
+                  "pm.collectionVariables.set('closableAccountId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Zero Balance User\",\n  \"email\": \"zero.{{$guid}}@example.com\",\n  \"phone\": \"9876543211\",\n  \"accountType\": \"SAVINGS\",\n  \"initialBalance\": 0.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts"
+              ]
+            },
+            "description": "Creates a zero-balance account so the close-account request can succeed. Closing requires a zero balance."
+          },
+          "response": []
+        },
+        {
+          "name": "Close Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Account is closed', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('CLOSED');",
+                  "    pm.expect(body.closedAt).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{closableAccountId}}/close",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{closableAccountId}}",
+                "close"
+              ]
+            },
+            "description": "Closes a zero-balance account. Blocked accounts must be unblocked first."
+          },
+          "response": []
+        },
+        {
+          "name": "Get All Accounts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response is a non-empty array', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('array');",
+                  "    pm.expect(body.length).to.be.at.least(1);",
+                  "});",
+                  "",
+                  "pm.test('Contains the account created by this collection', function () {",
+                  "    const accountNumber = pm.collectionVariables.get('accountNumber');",
+                  "    if (accountNumber) {",
+                  "        const body = pm.response.json();",
+                  "        pm.expect(body.some((account) => account.accountNumber === accountNumber)).to.be.true;",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts"
+              ]
+            },
+            "description": "Lists every account in the service."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Account By ID - Not Found",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404 Not Found', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test('Returns a structured error', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(404);",
+                  "    pm.expect(body.path).to.eql('/api/accounts/999999');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "999999"
+              ]
+            },
+            "description": "Verifies that unknown account ids return 404 with an ApiError body."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Saga Fund Operations",
+      "item": [
+        {
+          "name": "Create Hold",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Hold reserves funds for the saga', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('ACTIVE');",
+                  "    pm.expect(body.amount).to.eql(150);",
+                  "    pm.expect(body.currency).to.eql('INR');",
+                  "    pm.expect(body.sagaId).to.eql('saga-demo-1');",
+                  "    pm.expect(body.accountId).to.eql(Number(pm.collectionVariables.get('accountId')));",
+                  "    pm.collectionVariables.set('holdId', body.holdId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"saga-demo-hold-capture\",\n  \"sagaId\": \"saga-demo-1\",\n  \"amount\": 150.00,\n  \"currency\": \"INR\",\n  \"reason\": \"Transfer to ACC-DEMO-2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/holds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "holds"
+              ]
+            },
+            "description": "Reserves funds without debiting the account. Retrying with the same operationId returns the same hold."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Holds",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Created hold is listed as active', function () {",
+                  "    const body = pm.response.json();",
+                  "    const holdId = String(pm.collectionVariables.get('holdId'));",
+                  "    const hold = body.find((item) => String(item.holdId) === holdId);",
+                  "    pm.expect(hold).to.be.an('object');",
+                  "    pm.expect(hold.status).to.eql('ACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/holds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "holds"
+              ]
+            },
+            "description": "Lists all holds for the account, newest first."
+          },
+          "response": []
+        },
+        {
+          "name": "Capture Hold",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Hold is captured as a debit', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('CAPTURED');",
+                  "    pm.expect(body.capturedAt).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/holds/{{holdId}}/capture",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "holds",
+                "{{holdId}}",
+                "capture"
+              ]
+            },
+            "description": "Converts the reservation into a debit and writes a DEBIT ledger entry. Idempotent for an already captured hold."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Hold For Release",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Second hold is active', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('ACTIVE');",
+                  "    pm.expect(body.amount).to.eql(50);",
+                  "    pm.collectionVariables.set('releaseHoldId', body.holdId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"operationId\": \"saga-demo-hold-release\",\n  \"sagaId\": \"saga-demo-2\",\n  \"amount\": 50.00,\n  \"currency\": \"INR\",\n  \"reason\": \"Transfer to ACC-DEMO-3\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/holds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "holds"
+              ]
+            },
+            "description": "Creates a second reservation used to demonstrate the compensation path."
+          },
+          "response": []
+        },
+        {
+          "name": "Release Hold",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Hold is released without moving money', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql('RELEASED');",
+                  "    pm.expect(body.releasedAt).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/holds/{{releaseHoldId}}/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "holds",
+                "{{releaseHoldId}}",
+                "release"
+              ]
+            },
+            "description": "Compensation command: frees the reservation without changing the account balance. Idempotent for an already released hold."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Holds After Saga",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Both saga outcomes are recorded', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.some((item) => item.status === 'CAPTURED')).to.be.true;",
+                  "    pm.expect(body.some((item) => item.status === 'RELEASED')).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/holds",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "holds"
+              ]
+            },
+            "description": "Confirms the captured and released holds remain auditable."
+          },
+          "response": []
+        },
+        {
+          "name": "Check Balance After Saga",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Only the captured hold reduced the balance', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.balance).to.eql(350);",
+                  "    pm.expect(body.heldAmount).to.eql(0);",
+                  "    pm.expect(body.availableBalance).to.eql(350);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/accounts/{{accountId}}/balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "accounts",
+                "{{accountId}}",
+                "balance"
+              ]
+            },
+            "description": "Balance is 500 - 150 captured = 350. The released 50 hold is no longer reserved."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <!--
+        Spring Boot's parent provides dependency management, plugin management,
+        and the Maven compiler configuration for Java 21.
+    -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.0</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.aibanking</groupId>
+    <artifactId>ai-banking-system</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>AI Banking System</name>
+    <description>Parent project for the AI Banking System services</description>
+
+    <properties>
+        <java.version>21</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+    </properties>
+
+    <!--
+        Each service is independently runnable and deployable. Dependencies are
+        declared in the service POMs, not here, so services can evolve separately.
+    -->
+    <modules>
+        <module>account-service</module>
+        <module>api-gateway</module>
+        <module>fraude-detection-service</module>
+        <module>notification-service</module>
+        <module>payment-service</module>
+        <module>transaction-service</module>
+    </modules>
+</project>
